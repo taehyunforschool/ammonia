@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>작품 속 암모니아 무단 방류 사건 추정 시스템</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--ink:#070b12;--line:#22344a;--panel:#0e1926e6;--mist:#e9eef2;--dim:#8ba0b3;--dimmer:#5c7186;
+  --gold:#c8f24a;--blood:#e2506b;--amber:#e8a13a;--chem:#7fe0a6;--met:#4aa3e8;--avo:#b78cf0;}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--ink);color:var(--mist);font-family:'IBM Plex Sans KR',sans-serif;font-weight:300;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%}
+header{padding:8px 13px 7px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0b1420,#070b12);z-index:700;position:relative}
+.eyebrow{font-family:'IBM Plex Mono';font-size:9px;letter-spacing:.3em;color:var(--chem);text-transform:uppercase}
+h1{font-family:'Space Grotesk';font-weight:600;font-size:14px;margin-top:2px}
+h1 span{color:var(--dim);font-weight:400;font-size:11.5px}
+
+.stage{position:relative;flex:1;min-height:0;overflow:hidden;display:flex;}
+#map{flex:1;height:100%;background:#0c1622;cursor:crosshair;}
+
+/* 입력 패널 디자인 */
+#control-panel { width: 340px; background: #0b1420; border-right: 1px solid var(--line); padding: 20px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; z-index: 800; }
+.panel-title { font-size: 14px; font-weight: 600; color: var(--chem); border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.input-group { display: flex; flex-direction: column; gap: 5px; }
+.input-group label { font-size: 11px; color: var(--dim); font-family: 'IBM Plex Mono'; }
+.input-group input, .input-group select { background: #132237; border: 1px solid var(--line); color: var(--mist); padding: 8px; border-radius: 4px; font-size: 12px; font-family: 'IBM Plex Mono'; }
+.btn-calc { background: var(--chem); color: #06120b; font-weight: 600; border: none; padding: 12px; border-radius: 6px; cursor: pointer; transition: 0.2s; font-size: 13px; margin-top: 10px; }
+.btn-calc:hover { background: #6ad093; }
+
+#hud{position:absolute;left:360px;top:20px;z-index:500;background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:9px;padding:12px 15px;font-family:'IBM Plex Mono';font-size:12px;color:var(--dim);box-shadow: 0 4px 20px rgba(0,0,0,0.5);pointer-events:none;}
+#hud b{color:var(--gold);font-weight:600}
+.leaflet-tile{filter:grayscale(.28) brightness(.55) contrast(1.05)}
+
+.help-text { font-size: 11px; color: var(--dimmer); line-height: 1.4; margin-top: -5px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="eyebrow">『도요새에 관한 명상』</div>
+    <h1>오염원 추정 시뮬레이터 <span>— 고안정 멀티 릴레이 역추적 시스템</span></h1>
+  </header>
+  
+  <div class="stage">
+    <div id="control-panel">
+      <div class="panel-title">현장 관측 단서 입력</div>
+      <p class="help-text">※ 아래 입력창을 선택한 뒤 지도를 직접 클릭하면 원하는 위치에 마커를 즉시 스냅할 수 있습니다.</p>
+      
+      <div class="input-group">
+        <label>1. 시작점 (예상 방류 공장)</label>
+        <input type="text" id="startLL" value="35.700, 126.873" placeholder="지도 클릭 또는 직접 입력">
+      </div>
+      
+      <div class="input-group">
+        <label>2. 종료점 (최하류 어민 목격지)</label>
+        <input type="text" id="endLL" value="35.786, 126.746" placeholder="지도 클릭 또는 직접 입력">
+      </div>
+
+      <div class="input-group">
+        <label>피해지점 계측 농도 (ppm)</label>
+        <input type="number" id="obsConc" value="500" min="10" max="2000">
+      </div>
+
+      <div class="input-group">
+        <label>방류 후 도달 시간 (분)</label>
+        <input type="number" id="obsTime" value="110" min="10" max="480">
+      </div>
+
+      <div class="input-group">
+        <label>대기 안정도 등급</label>
+        <select id="stability">
+          <option value="F" selected>F 등급 (매우 안정 - 안개/무풍)</option>
+          <option value="E">E 등급 (안정 - 미풍 새벽)</option>
+          <option value="D">D 등급 (중립 - 흐린 날)</option>
+        </select>
+      </div>
+
+      <button class="btn-calc" id="btnRun">지리 벡터 추출 및 오염원 역추적</button>
+      <button class="btn-calc" id="btnReset" style="background:#253746; color:var(--mist); margin-top:-5px;">마커 전체 초기화</button>
+    </div>
+
+    <div id="map"></div>
+    <div id="hud">지도를 직접 클릭하거나 좌측 창에 좌표를 적은 뒤 <br><b>역추적 버튼</b>을 눌러주세요.</div>
+  </div>
+</div>
+
+<script>
+/* ================= 지리적 파라미터 계측기 ================= */
+const mLat = 111000;
+const mLng = 111000 * Math.cos(35.75 * Math.PI / 180);
+const distm = (a, b) => Math.hypot((a[1] - b[1]) * mLng, (a[0] - b[0]) * mLat);
+
+/* 지도 초기화 */
+const map = L.map('map', { zoomControl: false }).setView([35.75, 126.78], 11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+let currentPathLayer = null;
+let markerGroup = L.layerGroup().addTo(map);
+
+let clickTarget = 'start'; 
+let startMarker = null;
+let endMarker = null;
+
+const startInput = document.getElementById('startLL');
+const endInput = document.getElementById('endLL');
+
+startInput.addEventListener('focus', () => clickTarget = 'start');
+endInput.addEventListener('focus', () => clickTarget = 'end');
+
+/* ================= 지도 직접 클릭 핸들러 ================= */
+map.on('click', (e) => {
+    const lat = e.latlng.lat.toFixed(5);
+    const lng = e.latlng.lng.toFixed(5);
+    const coordStr = `${lat}, ${lng}`;
+
+    if (clickTarget === 'start') {
+        startInput.value = coordStr;
+        updateScreenMarkers();
+        clickTarget = 'end'; 
+        endInput.focus();
+    } else {
+        endInput.value = coordStr;
+        updateScreenMarkers();
+    }
+});
+
+function updateScreenMarkers() {
+    markerGroup.clearLayers();
+    
+    const startVal = startInput.value.split(',').map(Number);
+    const endVal = endInput.value.split(',').map(Number);
+
+    if (startVal.length === 2 && !isNaN(startVal[0]) && !isNaN(startVal[1])) {
+        startMarker = L.marker(startVal, {
+            icon: L.divIcon({
+                className: '',
+                html: `<div style="background:var(--amber); width:12px; height:12px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 8px var(--amber);"></div>`,
+                iconSize: [12, 12], iconAnchor: [6, 6]
+            })
+        }).addTo(markerGroup).bindPopup("<b>예상 오염원 (시작)</b>");
+    }
+
+    if (endVal.length === 2 && !isNaN(endVal[0]) && !isNaN(endVal[1])) {
+        endMarker = L.marker(endVal, {
+            icon: L.divIcon({
+                className: '',
+                html: `<div style="background:var(--blood); width:12px; height:12px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 8px var(--blood);"></div>`,
+                iconSize: [12, 12], iconAnchor: [6, 6]
+            })
+        }).addTo(markerGroup).bindPopup("<b>피해 계측지 (종료)</b>");
+    }
+}
+
+startInput.addEventListener('input', updateScreenMarkers);
+endInput.addEventListener('input', updateScreenMarkers);
+
+updateScreenMarkers();
+
+/* ================= 1. OSM Overpass API 기반 구간 한정 지리 추출 알고리즘 (4중 페일오버 보완) ================= */
+async function getRiverGeometry(startLL, endLL) {
+    const minLat = Math.min(startLL[0], endLL[0]) - 0.015;
+    const maxLat = Math.max(startLL[0], endLL[0]) + 0.015;
+    const minLng = Math.min(startLL[1], endLL[1]) - 0.015;
+    const maxLng = Math.max(startLL[1], endLL[1]) + 0.015;
+
+    const bbox = `${minLat},${minLng},${maxLat},${maxLng}`;
+    const query = `[out:json][timeout:10];way["waterway"~"river|stream|canal"](${bbox});out geom;`;
+    
+    const endpoints = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter"
+    ];
+
+    let json = null;
+    let successEndpoint = null;
+
+    for (const url of endpoints) {
+        try {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 8000); 
+
+            const response = await fetch(`${url}?data=${encodeURIComponent(query)}`, { 
+                signal: controller.signal 
+            });
+            clearTimeout(timeoutId);
+
+            if (response.ok) {
+                json = await response.json();
+                successEndpoint = url;
+                break; 
+            }
+        } catch (err) {
+            console.warn(`${url} 연결 실패, 백업 라우트로 전환합니다.`);
+        }
+    }
+
+    if (!json || !json.elements || json.elements.length === 0) {
+        throw new Error("모든 오픈스트리트맵(OSM) 공공 서버가 응답하지 않거나 해당 반경 내에 하천 식별 데이터가 존재하지 않습니다.");
+    }
+    
+    let bestWayCoords = null;
+    let minD = Infinity;
+    let startIdx = -1, endIdx = -1;
+
+    json.elements.forEach(element => {
+        if (!element.geometry || element.geometry.length < 2) return;
+        const coords = element.geometry.map(pt => [pt.lat, pt.lon]);
+
+        let localStartIdx = -1, localMinStart = Infinity;
+        let localEndIdx = -1, localMinEnd = Infinity;
+
+        for (let i = 0; i < coords.length; i++) {
+            const dStart = Math.hypot(coords[i][0] - startLL[0], coords[i][1] - startLL[1]);
+            if (dStart < localMinStart) { localMinStart = dStart; localStartIdx = i; }
+            const dEnd = Math.hypot(coords[i][0] - endLL[0], coords[i][1] - endLL[1]);
+            if (dEnd < localMinEnd) { localMinEnd = dEnd; localEndIdx = i; }
+        }
+
+        if (localMinStart + localMinEnd < minD) {
+            minD = localMinStart + localMinEnd;
+            bestWayCoords = coords;
+            startIdx = localStartIdx;
+            endIdx = localEndIdx;
+        }
+    });
+
+    if (!bestWayCoords) return null;
+
+    let segmentPath = [];
+    if (startIdx <= endIdx) {
+        segmentPath = bestWayCoords.slice(startIdx, endIdx + 1);
+    } else {
+        segmentPath = bestWayCoords.slice(endIdx, startIdx + 1).reverse();
+    }
+
+    segmentPath.unshift(startLL);
+    segmentPath.push(endLL);
+    return segmentPath;
+}
+
+/* ================= 2. 대기 확산 가우스 플룸 역추적 알고리즘 ================= */
+function estimateSource(path, obsConc, obsTime, stability) {
+    let totalDistance = 0;
+    for (let i = 1; i < path.length; i++) {
+        totalDistance += distm(path[i], path[i-1]);
+    }
+
+    const timeSec = obsTime * 60;
+    const U = totalDistance / timeSec;
+
+    let ay, by, az, bz;
+    if (stability === 'F') { 
+        ay = 0.04; by = 0.5; az = 0.016; bz = 0.5;
+    } else if (stability === 'E') {
+        ay = 0.06; by = 0.5; az = 0.03; bz = 0.5;
+    } else { 
+        ay = 0.08; by = 0.5; az = 0.06; bz = 0.5;
+    }
+
+    const sy = x => ay * x / Math.sqrt(1 + 0.0001 * x);
+    const sz = x => az * x / Math.sqrt(1 + 0.0003 * x);
+
+    const PPM = 0.70e-3; 
+    const x = totalDistance;
+    const sigY = sy(x);
+    const szVal = sz(x);
+    
+    const estimatedQ = obsConc * PPM * (Math.PI * U * sigY * szVal);
+
+    return {
+        totalDistance: (totalDistance / 1000).toFixed(2), 
+        flowVelocity: U.toFixed(2), 
+        estimatedQ: Math.round(estimatedQ * 1000) / 1000
+    };
+}
+
+/* ================= 실행 바인딩 ================= */
+document.getElementById('btnRun').onclick = async function() {
+    const hud = document.getElementById('hud');
+    hud.innerHTML = "📡 실시간 다중 경로 수계 검색 채널 가동 중...";
+
+    try {
+        const startLL = startInput.value.split(',').map(Number);
+        const endLL = endInput.value.split(',').map(Number);
+        const obsConc = Number(document.getElementById('obsConc').value);
+        const obsTime = Number(document.getElementById('obsTime').value);
+        const stability = document.getElementById('stability').value;
+
+        if(isNaN(startLL[0]) || isNaN(endLL[0])) {
+            hud.innerHTML = "⚠️ 설정된 위경도가 공백이거나 누락되었습니다. 지도 위를 명확히 클릭해 주세요.";
+            return;
+        }
+
+        const path = await getRiverGeometry(startLL, endLL);
+
+        if (!path || path.length < 2) {
+            hud.innerHTML = "⚠️ 지정하신 구역 반경 내 매핑되는 수계 인프라가 존재하지 않습니다.";
+            return;
+        }
+
+        if (currentPathLayer) map.removeLayer(currentPathLayer);
+
+        currentPathLayer = L.polyline(path, {
+            color: 'var(--chem)',
+            weight: 5,
+            opacity: 0.85,
+            lineJoin: 'round'
+        }).addTo(map);
+
+        updateScreenMarkers();
+        map.fitBounds(currentPathLayer.getBounds().pad(0.2));
+
+        const report = estimateSource(path, obsConc, obsTime, stability);
+
+        hud.innerHTML = `
+            📊 <b>역추적 물리 연산 리포트</b><br>
+            하천 이송 연장: <b>${report.totalDistance} km</b><br>
+            질량 이동 속도: <b>${report.flowVelocity} m/s</b><br>
+            안정도 가중치: <b>${stability} 등급</b><br>
+            <hr style="border:0; border-top:1px solid var(--line); margin:6px 0;">
+            🚨 추정 초기 암모니아 방류량($Q$): <b style="color:var(--blood)">${report.estimatedQ} kg/s</b>
+        `;
+
+    } catch (e) {
+        hud.innerHTML = `❌ 네트워크 오류 발생: ${e.message}`;
+    }
+};
+
+document.getElementById('btnReset').onclick = function() {
+    startInput.value = "";
+    endInput.value = "";
+    markerGroup.clearLayers();
+    if(currentPathLayer) map.removeLayer(currentPathLayer);
+    clickTarget = 'start';
+    startInput.focus();
+    document.getElementById('hud').innerHTML = "화면이 리셋되었습니다. 지도의 새로운 시작점 자리를 탭해 주세요.";
+};
+</script>
+</body>
+</html>
