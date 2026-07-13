@@ -229,7 +229,7 @@ function drawProf(){const cv=document.getElementById('prof');const w=cv.clientWi
 const scenes=[
  {tag:'01 · 개요',c:'--amber',dur:7000,map:['route','labels'],
   cap:'8월 4일 새벽 <b>2시 20분</b>, 성창비료 석교공장이 폐수천에 암모니아를 대량 방류했다. 무대는 실존하는 <b>동진강 하구</b>.',
-  enter(){map.flyTo([35.76,126.75],11,{duration:1.2});setLabels([[FAC,'성창비료 석교공장','#e8a13a','right'],[ptAtD(DV),'어민 조업 지점','#e2506b','top'],[SEAP,'서해 · 출항','#3f9fd0','left']]);}},
+  enter(){map.flyTo([35.76,126.75],11,{duration:1.2});setLabels([[FAC,'성창비료 석교공장','#e8a13a','right'],[ptAtD(DV),'어민 사고 발생 지점','#e2506b','top'],[SEAP,'서해 · 출항','#3f9fd0','left']]);}},
  {tag:'02 · 물질',c:'--met',dur:7000,fx:'mol',
   cap:'방류된 물질은 암모니아 <b>NH₃</b>. 분자량 17로 공기(29)보다 가벼워 — 원래대로면 <b>위로 떠야</b> 한다.',enter(){},upd(pt){drawMolecule(pt);}},
  {tag:'03 · 화학특성',c:'--chem',dur:8000,fx:'dis',
