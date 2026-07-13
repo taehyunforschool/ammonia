@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>작품 속 암모니아 무단 방류 사건 재구성</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--ink:#070b12;--line:#22344a;--panel:#0e1926e6;--mist:#e9eef2;--dim:#8ba0b3;--dimmer:#5c7186;
+  --gold:#c8f24a;--blood:#e2506b;--amber:#e8a13a;--chem:#7fe0a6;--met:#4aa3e8;--avo:#b78cf0;}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--ink);color:var(--mist);font-family:'IBM Plex Sans KR',sans-serif;font-weight:300;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%}
+header{padding:8px 13px 7px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0b1420,#070b12);z-index:700;position:relative}
+.eyebrow{font-family:'IBM Plex Mono';font-size:9px;letter-spacing:.3em;color:var(--chem);text-transform:uppercase}
+h1{font-family:'Space Grotesk';font-weight:600;font-size:14px;margin-top:2px}
+h1 span{color:var(--dim);font-weight:400;font-size:11.5px}
+.chapters{display:flex;gap:4px;padding:7px 12px;background:#070b12;border-bottom:1px solid var(--line);overflow-x:auto;z-index:700;position:relative}
+.chap{flex:none;font-family:'IBM Plex Mono';font-size:10px;color:var(--dimmer);padding:4px 9px;border-radius:14px;border:1px solid transparent;cursor:pointer;white-space:nowrap}
+.chap.on{color:#06120b;background:var(--chem);font-weight:600}.chap.done{color:var(--dim)}
+.stage{position:relative;flex:1;min-height:0;overflow:hidden}
+#map{position:absolute;inset:0;background:#0c1622}
+.leaflet-tile{filter:grayscale(.28) brightness(.55) contrast(1.05)}
+.leaflet-container{background:#0c1622;font-family:'IBM Plex Sans KR'}
+.leaflet-tooltip.lab{background:#0b1522ee;border:1px solid var(--line);border-left:3px solid var(--c,#888);color:#fff;
+  font-family:'IBM Plex Mono';font-size:11px;font-weight:500;box-shadow:0 2px 10px #0009;border-radius:6px;padding:4px 8px}
+.leaflet-tooltip.lab b{color:var(--c,var(--gold))}.leaflet-tooltip.lab small{color:var(--dim);font-weight:400}
+.leaflet-tooltip.lab::before{display:none}
+.mdot{border-radius:50%;border:2px solid #070b12;box-shadow:0 0 0 2px var(--c),0 0 12px var(--c)}
+.pulse{width:16px;height:16px;border-radius:50%;background:var(--gold)}
+.pulse::after{content:'';position:absolute;left:-4px;top:-4px;width:24px;height:24px;border-radius:50%;border:2px solid var(--gold);animation:pl 1.3s infinite}
+@keyframes pl{0%{transform:scale(.5);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+#scrim{position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 40%,#0b1826f2,#05080ef8);opacity:0;transition:.5s;pointer-events:none;z-index:400}
+#fx{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:.5s;pointer-events:none;z-index:410}
+#hud{position:absolute;left:10px;top:10px;z-index:500;background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-family:'IBM Plex Mono';font-size:11px;color:var(--dim);display:none}
+#hud b{color:var(--gold);font-weight:600}
+#rstat{position:absolute;right:10px;top:10px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-family:'IBM Plex Mono';font-size:10px;color:var(--dim);transition:.6s;opacity:0}
+#profwrap{position:absolute;left:10px;right:10px;bottom:96px;z-index:500;background:var(--panel);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:none}
+#profwrap .pt{font-family:'IBM Plex Mono';font-size:9.5px;color:var(--dim);letter-spacing:.1em;margin-bottom:2px}
+#prof{width:100%;height:78px;display:block}
+.caption{position:absolute;left:0;right:0;bottom:0;z-index:600;padding:16px 16px 18px;background:linear-gradient(0deg,#070b12f2 60%,#070b1200);pointer-events:none}
+.capinner{max-width:760px;margin:0 auto}
+.captag{font-family:'IBM Plex Mono';font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--capc,var(--chem));margin-bottom:5px}
+.captext{font-size:14px;line-height:1.55;color:var(--mist);opacity:0;transform:translateY(8px);transition:.5s}
+.captext.on{opacity:1;transform:none}.captext b{color:var(--capc,var(--gold));font-weight:600}
+.controls{border-top:1px solid var(--line);background:#070b12;padding:9px 14px 13px;z-index:700;position:relative}
+.crow{display:flex;align-items:center;gap:10px}
+.btn{width:36px;height:36px;flex:none;border-radius:50%;border:1px solid var(--line);background:#0e1a27;color:var(--mist);font-size:13px;cursor:pointer;display:grid;place-items:center}
+.btn.main{border-color:var(--chem);background:#12281c;color:var(--chem);width:40px;height:40px;font-size:15px}
+.btn:active{transform:scale(.94)}
+input[type=range]{-webkit-appearance:none;flex:1;height:3px;border-radius:2px;background:#25405a;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--chem);border:2px solid var(--ink);cursor:pointer}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="eyebrow">『도요새에 관한 명상』</div>
+    <h1>작품 속 암모니아 무단 방류 사건 재구성 <span>— 작품 속 단서들을 따라가며 재구성</span></h1>
+  </header>
+  <div class="chapters" id="chapters"></div>
+  <div class="stage">
+    <div id="map"></div>
+    <div id="scrim"></div>
+    <canvas id="fx"></canvas>
+    <div id="hud"></div>
+    <div id="rstat">실제 하천 형상 불러오는 중…</div>
+    <div id="profwrap"><div class="pt">거리에 따른 농도 (공장 = 0)</div><canvas id="prof"></canvas></div>
+    <div class="caption"><div class="capinner">
+      <div class="captag" id="captag">01 · 개요</div>
+      <div class="captext" id="captext"></div>
+    </div></div>
+  </div>
+  <div class="controls">
+    <div class="crow">
+      <button class="btn" id="prev">⏮</button>
+      <button class="btn main" id="play">▶</button>
+      <button class="btn" id="next">⏭</button>
+      <input type="range" id="seek" min="0" max="1000" value="0">
+    </div>
+  </div>
+</div>
+<script>
+/* ================= 물리 ================= */
+const PPM=0.70e-3, TMAX=110, DV=11070;
+const sy=x=>0.04*x/Math.sqrt(1+1e-4*x), sz=x=>0.016*x/Math.sqrt(1+3e-4*x);
+const U=1.0;
+const Qcal=500*PPM*Math.PI*U*sy(DV)*sz(DV);
+const Cc=x=> x<=0?0:Qcal/(Math.PI*U*sy(x)*sz(x))/PPM;
+function distForC(c){let lo=10,hi=40000;for(let i=0;i<50;i++){let m=(lo+hi)/2;if(Cc(m)>c){lo=m}else{hi=m}}return lo}
+const D300=distForC(300),D150=distForC(150),D50=distForC(50);
+
+/* ================= 좌표계 ================= */
+const mLat=111000,mLng=111000*Math.cos(35.75*Math.PI/180);
+const VICLL=[35.78698,126.746748];        // 문포(어민)
+const distm=(a,b)=>Math.hypot((a[1]-b[1])*mLng,(a[0]-b[0])*mLat);
+
+/* 폴백 근사 웨이포인트 → Catmull-Rom 로 조밀화 */
+const WP=[[35.700,126.873],[35.706,126.856],[35.712,126.840],[35.718,126.826],[35.726,126.813],[35.735,126.801],[35.746,126.789],[35.7575,126.7769],[35.766,126.760],[35.772,126.742],[35.777,126.721],[35.781,126.699],[35.784,126.672],[35.785,126.651],[35.786,126.636],[35.78698,126.746748]];
+function cr(p0,p1,p2,p3,t){const t2=t*t,t3=t2*t;return[0,1].map(k=>0.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3));}
+function smooth(w){let r=[];for(let i=0;i<w.length-1;i++){const p0=w[i-1]||w[i],p1=w[i],p2=w[i+1],p3=w[i+2]||w[i+1];for(let s=0;s<24;s++)r.push(cr(p0,p1,p2,p3,s/24));}r.push(w[w.length-1]);return r;}
+
+/* ================= 곡선 상태(전역) ================= */
+let CP=[],CD=[],MAXD=0,FAC=null,SEAP=null,vLocal=0;
+function computeCurve(dense){
+  const AL=[0];for(let i=1;i<dense.length;i++)AL.push(AL[i-1]+distm(dense[i],dense[i-1]));
+  let vi=0,best=1e9;for(let i=0;i<dense.length;i++){const d=distm(dense[i],VICLL);if(d<best){best=d;vi=i;}}
+  const base=AL[vi]-DV;                         // 발생원 = 어민 6.6km 상류(호길이)
+  if(base<0) return{ok:false,best};
+  let si=1;while(si<AL.length&&AL[si]<base)si++;
+  const a=dense[si-1],b=dense[si],f=(base-AL[si-1])/((AL[si]-AL[si-1])||1);
+  const start=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];
+  const cp=[start].concat(dense.slice(si));
+  const cd=[0];for(let i=1;i<cp.length;i++)cd.push(cd[i-1]+distm(cp[i],cp[i-1]));
+  let vl=0,bb=1e9;for(let i=0;i<cp.length;i++){if(Math.abs(cd[i]-DV)<bb){bb=Math.abs(cd[i]-DV);vl=i;}}
+  return{ok:true,best,cp,cd,maxd:cd[cd.length-1],fac:cp[0],sea:cp[cp.length-1],vl};
+}
+function apply(res){CP=res.cp;CD=res.cd;MAXD=res.maxd;FAC=res.fac;SEAP=res.sea;vLocal=res.vl;}
+
+/* 곡선 유틸 */
+function ptAtD(dd){dd=Math.max(0,Math.min(MAXD,dd));let k=0;for(;k<CD.length-1;k++)if(CD[k+1]>=dd)break;const f=(dd-CD[k])/((CD[k+1]-CD[k])||1);return[CP[k][0]+(CP[k+1][0]-CP[k][0])*f,CP[k][1]+(CP[k+1][1]-CP[k][1])*f];}
+function normAt(k){const a=CP[Math.max(0,k-1)],b=CP[Math.min(CP.length-1,k+1)];const tE=(b[1]-a[1])*mLng,tN=(b[0]-a[0])*mLat;const L=Math.hypot(tE,tN)||1;return[-tN/L,tE/L];}
+function off(p,n,w){return[p[0]+w*n[1]/mLat,p[1]+w*n[0]/mLng];}
+function ribbon(thr){const f=[],b=[];for(let k=0;k<CP.length;k++){const c=Cc(CD[k]);if(c<=thr)continue;const w=sy(CD[k])*Math.sqrt(2*Math.log(c/thr));const n=normAt(k);f.push(off(CP[k],n,w));b.unshift(off(CP[k],n,-w));}return f.concat(b);}
+function ribbonFixed(w){const f=[],b=[];for(let k=0;k<CP.length;k++){const n=normAt(k);f.push(off(CP[k],n,w));b.unshift(off(CP[k],n,-w));}return f.concat(b);}
+
+/* ================= 지도 ================= */
+const map=L.map('map',{zoomControl:false,attributionControl:false}).setView([35.76,126.75],11);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:16}).addTo(map);
+const G={fog:L.layerGroup(),zones:L.layerGroup(),conc:L.layerGroup(),route:L.layerGroup(),front:L.layerGroup(),src:L.layerGroup(),labels:L.layerGroup()};
+function ppmColor(c){return c>=300?'#e2506b':c>=150?'#ff7e4a':c>=50?'#e8c84a':c>=25?'#a7d96a':'#5fbf8f';}
+function mk(ll,c,r){return L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="mdot" style="width:${r}px;height:${r}px;background:${c};--c:${c}"></div>`,iconSize:[r,r],iconAnchor:[r/2,r/2]})}).addTo(G.route);}
+let reached,fdot;
+function buildLayers(){
+  ['fog','zones','conc','route','front','src'].forEach(k=>G[k].clearLayers());
+  L.polyline(CP,{color:'#3f9fd0',weight:3,opacity:.55}).addTo(G.route);         // 하천(실제 형상)
+  L.polygon(ribbonFixed(560),{weight:0,fillColor:'#cfe0e6',fillOpacity:.12}).addTo(G.fog);
+  L.polygon(ribbon(50),{weight:0,fillColor:'#e8c84a',fillOpacity:.14}).addTo(G.zones);
+  L.polygon(ribbon(150),{weight:0,fillColor:'#ff7e4a',fillOpacity:.2}).addTo(G.zones);
+  L.polygon(ribbon(300),{color:'#e2506b',weight:1.2,fillColor:'#e2506b',fillOpacity:.3}).addTo(G.zones);
+  for(let d=300;d<=Math.min(12000,MAXD);d+=300){const c=Cc(d);const r=3+6*Math.min(Math.log10(Math.max(c,10)/10)/Math.log10(300),1);
+    L.circleMarker(ptAtD(d),{radius:r,color:'#070b12',weight:.7,fillColor:ppmColor(c),fillOpacity:.92}).bindTooltip(`${(d/1000).toFixed(1)}km · ${Math.round(c)}ppm`,{direction:'top'}).addTo(G.conc);}
+  for(let d=200;d<Math.min(3000,MAXD);d+=500){L.marker(ptAtD(d),{icon:L.divIcon({className:'',html:'<div style="color:#7fe0a6;font-size:14px;text-shadow:0 0 6px #000">↟</div>',iconSize:[14,14],iconAnchor:[7,7]})}).addTo(G.src);}
+  mk(FAC,'#e8a13a',15);mk(ptAtD(DV),'#e2506b',17);mk(SEAP,'#3f9fd0',12);
+  reached=L.polyline([FAC],{color:'#c8f24a',weight:5,opacity:.92}).addTo(G.front);
+  fdot=L.marker(FAC,{icon:L.divIcon({className:'',html:'<div class="pulse"></div>',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(G.front);
+}
+function setFront(dd){const p=[];for(let k=0;k<CP.length&&CD[k]<=dd;k++)p.push(CP[k]);p.push(ptAtD(dd));reached.setLatLngs(p);fdot.setLatLng(ptAtD(dd));}
+function label(ll,html,c,dir){const m=L.marker(ll,{icon:L.divIcon({className:'',html:'',iconSize:[0,0]})}).addTo(G.labels);m.bindTooltip(html,{permanent:true,direction:dir||'top',className:'lab'});return m;}
+function setLabels(list){G.labels.clearLayers();list.forEach(a=>label(a[0],a[1],a[2],a[3]));setTimeout(()=>document.querySelectorAll('.leaflet-tooltip.lab').forEach((e,i)=>{if(list[i])e.style.setProperty('--c',list[i][2]);}),0);}
+function show(keys){Object.keys(G).forEach(k=>{if(keys.includes(k)){if(!map.hasLayer(G[k]))G[k].addTo(map);}else{if(map.hasLayer(G[k]))map.removeLayer(G[k]);}});}
+
+/* 초기: 폴백 곡선 적용 */
+apply(computeCurve(smooth(WP)));buildLayers();
+
+/* ================= 실제 하천 형상(OSM) 불러오기 ================= */
+function stitch(ways){const segs=ways.map(w=>w.geometry.map(g=>[g.lat,g.lon]));const key=p=>p[0].toFixed(6)+','+p[1].toFixed(6);
+  let chain=segs.shift().slice(),changed=true;
+  while(segs.length&&changed){changed=false;for(let i=0;i<segs.length;i++){const s=segs[i];
+    if(key(s[0])===key(chain[chain.length-1])){chain=chain.concat(s.slice(1));segs.splice(i,1);changed=true;break;}
+    if(key(s[s.length-1])===key(chain[chain.length-1])){chain=chain.concat(s.slice().reverse().slice(1));segs.splice(i,1);changed=true;break;}
+    if(key(s[s.length-1])===key(chain[0])){chain=s.slice(0,-1).concat(chain);segs.splice(i,1);changed=true;break;}
+    if(key(s[0])===key(chain[0])){chain=s.slice().reverse().slice(0,-1).concat(chain);segs.splice(i,1);changed=true;break;}}}
+  return chain;}
+async function loadRiver(){
+  const q=`[out:json][timeout:25];way["waterway"~"river|stream|canal"]["name"~"동진"](35.45,126.45,36.05,127.1);out geom;`;
+  const urls=['https://overpass-api.de/api/interpreter?data=','https://overpass.kumi.systems/api/interpreter?data=','https://overpass.private.coffee/api/interpreter?data=','https://maps.mail.ru/osm/tools/overpass/api/interpreter?data='];
+  for(const u of urls){try{
+    const ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort(),22000);
+    const r=await fetch(u+encodeURIComponent(q),{signal:ctrl.signal});clearTimeout(to);
+    if(!r.ok)continue;const j=await r.json();
+    const ways=(j.elements||[]).filter(e=>e.type==='way'&&e.geometry&&e.geometry.length>1);
+    if(!ways.length)continue;
+    let chain=stitch(ways);if(chain.length<10)continue;
+    if(chain[0][1]<chain[chain.length-1][1])chain.reverse();
+    const res=computeCurve(chain);
+    if(!res.ok||res.best>3500)continue;
+    apply(res);buildLayers();cur=-1;render();
+    rstat('✓ 실제 동진강 형상 반영됨');return;
+  }catch(e){}}
+  /* fetch 차단 환경: 손보정 곡선 유지(조용히) */
+}
+function rstat(t){const e=document.getElementById('rstat');e.textContent=t;e.style.opacity='1';setTimeout(()=>e.style.opacity='0',2600);}
+
+/* ================= fx 캔버스 ================= */
+const fx=document.getElementById('fx'),fg=fx.getContext('2d');let FW=0,FH=0,particles=[];
+function sizeFx(){const r=fx.getBoundingClientRect();const dpr=Math.min(devicePixelRatio,2);fx.width=r.width*dpr;fx.height=r.height*dpr;fg.setTransform(dpr,0,0,dpr,0,0);FW=r.width;FH=r.height;}
+function initDissolve(){particles=[];for(let i=0;i<70;i++)particles.push({x:Math.random()*FW,y:FH*0.15+Math.random()*FH*0.2,tx:FW*0.2+Math.random()*FW*0.6,ty:FH*0.68+Math.random()*FH*0.14,r:3+Math.random()*2});}
+function initBreath(){particles=[];for(let i=0;i<260;i++)particles.push({a:Math.random()*6.28,rr:Math.random(),side:Math.random()<.5?-1:1});}
+function drawMolecule(pt){fg.clearRect(0,0,FW,FH);const cx=FW/2,cy=FH*0.44,rot=pt*6.28*0.6;
+  fg.globalAlpha=.5+.3*Math.sin(pt*6.28);fg.strokeStyle='#4aa3e8';fg.lineWidth=2;fg.beginPath();fg.moveTo(cx,cy-70);fg.lineTo(cx,cy-110);fg.stroke();
+  fg.beginPath();fg.moveTo(cx-6,cy-100);fg.lineTo(cx,cy-112);fg.lineTo(cx+6,cy-100);fg.stroke();fg.globalAlpha=1;
+  const H=[0,2.09,4.19].map(a=>[cx+Math.cos(a+rot)*54,cy+Math.sin(a+rot)*54]);
+  fg.strokeStyle='#5c7186';fg.lineWidth=4;H.forEach(h=>{fg.beginPath();fg.moveTo(cx,cy);fg.lineTo(h[0],h[1]);fg.stroke();});
+  fg.fillStyle='#4a7fe0';fg.beginPath();fg.arc(cx,cy,26,0,7);fg.fill();
+  fg.fillStyle='#fff';fg.font='600 15px IBM Plex Mono';fg.textAlign='center';fg.textBaseline='middle';fg.fillText('N',cx,cy);
+  H.forEach(h=>{fg.fillStyle='#dfe8f2';fg.beginPath();fg.arc(h[0],h[1],13,0,7);fg.fill();fg.fillStyle='#0b1522';fg.font='600 11px IBM Plex Mono';fg.fillText('H',h[0],h[1]);});
+  fg.fillStyle='#c8f24a';fg.font='600 15px Space Grotesk';fg.fillText('NH₃',cx,cy+96);
+  fg.fillStyle='#8ba0b3';fg.font='12px IBM Plex Mono';fg.fillText('분자량 17  <  공기 29  → 원래는 가벼움',cx,cy+118);}
+function drawDissolve(pt){fg.clearRect(0,0,FW,FH);
+  const drops=[[FW*0.3,FH*0.7],[FW*0.5,FH*0.75],[FW*0.7,FH*0.7],[FW*0.4,FH*0.8],[FW*0.6,FH*0.82]];
+  drops.forEach((d,i)=>{const sink=pt*FH*0.08;fg.fillStyle='rgba(90,150,190,'+(0.18+0.12*pt)+')';fg.beginPath();fg.arc(d[0],d[1]+sink,26+6*Math.sin(pt*6+i),0,7);fg.fill();});
+  particles.forEach(p=>{const e=pt<0.85?pt/0.85:1;const x=p.x+(p.tx-p.x)*e,y=p.y+(p.ty-p.y)*e;fg.fillStyle='rgba(127,224,166,'+(1-0.4*e)+')';fg.beginPath();fg.arc(x,y,p.r,0,7);fg.fill();});
+  fg.globalAlpha=Math.min(1,pt*1.5);fg.strokeStyle='#7fe0a6';fg.lineWidth=2;fg.beginPath();fg.moveTo(FW/2,FH*0.5);fg.lineTo(FW/2,FH*0.6);fg.stroke();
+  fg.beginPath();fg.moveTo(FW/2-6,FH*0.58);fg.lineTo(FW/2,FH*0.61);fg.lineTo(FW/2+6,FH*0.58);fg.stroke();
+  fg.fillStyle='#7fe0a6';fg.font='12px IBM Plex Mono';fg.textAlign='center';fg.fillText('용해 + 증발 냉각 → 무거워져 하강',FW/2,FH*0.46);fg.globalAlpha=1;}
+function drawBreath(pt){fg.clearRect(0,0,FW,FH);const cx=FW/2,cy=FH*0.42;const S=Math.min(FW,FH)*0.44;
+  const sc=1+0.035*Math.sin(pt*10);                 // 호흡하듯 미세 확대
+  fg.save();fg.textAlign='center';fg.textBaseline='middle';
+  fg.font=(S*sc)+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+  fg.fillText('🫁',cx,cy);fg.restore();
+  const n=Math.floor(particles.length*pt);          // 폐 위로 차오르는 NH₃
+  for(let i=0;i<n;i++){const p=particles[i];const x=cx+p.side*S*0.20+Math.cos(p.a)*S*0.24*p.rr,y=cy+S*0.04+Math.sin(p.a)*S*0.30*p.rr;
+    fg.fillStyle='rgba(200,242,74,.8)';fg.beginPath();fg.arc(x,y,2.1,0,7);fg.fill();}
+  fg.fillStyle='#c8f24a';fg.font='600 26px IBM Plex Mono';fg.textAlign='center';fg.fillText((6.2*pt).toFixed(1)+'×10¹⁸',cx,FH*0.87);
+  fg.fillStyle='#8ba0b3';fg.font='12px IBM Plex Mono';fg.fillText('숨 한 번에 들이마신 NH₃ 분자 수',cx,FH*0.92);}
+function drawProf(){const cv=document.getElementById('prof');const w=cv.clientWidth||300,h=78;const dpr=Math.min(devicePixelRatio,2);
+  cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const X=km=>32+(km/12)*(w-40),Y=p=>h-16-(Math.log10(Math.max(p,10))/Math.log10(3000))*(h-24);
+  [[300,'#e2506b'],[50,'#e8c84a']].forEach(([c,cl])=>{g.strokeStyle=cl;g.setLineDash([3,3]);g.beginPath();g.moveTo(32,Y(c));g.lineTo(w-8,Y(c));g.stroke();g.setLineDash([]);g.fillStyle=cl;g.font='9px IBM Plex Mono';g.fillText(c+'',4,Y(c)+3);});
+  g.strokeStyle='#c8f24a';g.lineWidth=2;g.beginPath();for(let km=0.1;km<=12;km+=0.1){const y=Y(Cc(km*1000));km===0.1?g.moveTo(X(km),y):g.lineTo(X(km),y);}g.stroke();
+  g.strokeStyle='#e2506b';g.lineWidth=1;g.beginPath();g.moveTo(X(6.6),4);g.lineTo(X(6.6),h-14);g.stroke();
+  g.fillStyle='#5c7186';g.font='9px IBM Plex Mono';g.textAlign='center';[0,3,6.6,9,12].forEach(k=>g.fillText(k+(k===12?'km':''),X(k),h-3));g.textAlign='left';}
+
+/* ================= 장면 ================= */
+const scenes=[
+ {tag:'01 · 개요',c:'--amber',dur:7000,map:['route','labels'],
+  cap:'8월 4일 새벽 <b>2시 20분</b>, 성창비료 석교공장이 폐수천에 암모니아를 대량 방류했다. 무대는 실존하는 <b>동진강 하구</b>.',
+  enter(){map.flyTo([35.76,126.75],11,{duration:1.2});setLabels([[FAC,'성창비료 석교공장','#e8a13a','right'],[ptAtD(DV),'어민 조업 지점','#e2506b','top'],[SEAP,'서해 · 출항','#3f9fd0','left']]);}},
+ {tag:'02 · 물질',c:'--met',dur:7000,fx:'mol',
+  cap:'방류된 물질은 암모니아 <b>NH₃</b>. 분자량 17로 공기(29)보다 가벼워 — 원래대로면 <b>위로 떠야</b> 한다.',enter(){},upd(pt){drawMolecule(pt);}},
+ {tag:'03 · 화학특성',c:'--chem',dur:8000,fx:'dis',
+  cap:'그러나 NH₃는 물에 <b>매우 잘 녹아</b> 새벽 안개 물방울에 흡수되고, 증발하며 공기를 <b>냉각</b>시킨다. 무거워진 채 낮게 깔려 흐른다.',enter(){initDissolve();},upd(pt){drawDissolve(pt);}},
+ {tag:'04 · 확산조건',c:'--met',dur:6500,map:['fog','route','labels'],
+  cap:'안개 낀 <b>무풍·기온역전</b>의 새벽 — 가스는 흩어지지 않고 하천 골짜기를 따라 멀리 이동한다.',
+  enter(){map.flyToBounds(L.polyline(CP).getBounds().pad(0.15),{duration:1.2});setLabels([[ptAtD(1500),'안개층: 확산 억제','#cfe0e6','top']]);}},
+ {tag:'05 · 이동·거리',c:'--gold',dur:10000,map:['fog','route','front','labels'],
+  cap:'방류 <b>110분</b> 뒤, 가스는 동진강 <b>굽이를 그대로 따라</b> 약 <b>11.07 km</b>를 흘러 어민들에게 닿았다. (이동 속도 ≈ 1.68 m/s)',
+  enter(){map.flyToBounds(L.polyline(CP.slice(0,vLocal+8)).getBounds().pad(0.25),{duration:1.2});setLabels([[FAC,'공장 02:20','#e8a13a','left'],[ptAtD(DV),'어민 04:10','#e2506b','right']]);hudOn();},
+  upd(pt){const dd=DV*pt;setFront(dd);hudSet(`시각 <b>${clk(pt*110)}</b> · 이동 <b>${(dd/1000).toFixed(1)}</b> km`);}},
+ {tag:'06 · 농도',c:'--blood',dur:9000,map:['zones','conc','route','front','labels'],
+  cap:'어민 18명이 <b>실신했으나 사망자는 없었다</b> → 농도는 IDLH(300)와 치사(1600) 사이, 약 <b>500 ppm</b>으로 좁혀진다.',
+  enter(){setFront(DV);map.flyToBounds(L.polyline(ribbon(150)).getBounds().pad(0.15),{duration:1.2});setLabels([[ptAtD(DV),'≈ 500 ppm · 실신','#e2506b','right'],[ptAtD(D300),'IDLH 300 경계 · '+(D300/1000).toFixed(1)+'km','#e2506b','top']]);prof(true);},
+  upd(){drawProf();}},
+ {tag:'07 · 미시척도',c:'--avo',dur:7000,fx:'brt',
+  cap:'500 ppm이면 공기 1 L에 NH₃가 <b>1.2×10¹⁹개</b>. 아보가드로 수로 환산하면 숨 한 번에 <b>6.2×10¹⁸개</b>를 들이마신 셈이다.',enter(){initBreath();},upd(pt){drawBreath(pt);}},
+ {tag:'08 · 발생원·결론',c:'--chem',dur:9000,map:['zones','src','route','front','labels'],
+  cap:'"<b>폐수천을 따라</b>"라는 서술 그대로, 발생원은 <b>폐수 무단 방류</b>였다. 서로 다른 단서가 <b>6.6 km · 500 ppm</b> 한 점을 가리킨다.',
+  enter(){setFront(DV);map.flyToBounds(L.polyline(CP.slice(0,vLocal+8)).getBounds().pad(0.25),{duration:1.2});setLabels([[FAC,'발생원: 폐수 무단 방류','#7fe0a6','right'],[ptAtD(DV),'결론 11.07km · 500ppm','#c8f24a','top']]);}},
+];
+
+/* ================= 디렉터 ================= */
+const total=scenes.reduce((a,s)=>a+s.dur,0);
+let elapsed=0,playing=false,cur=-1,lastTs=0;
+const capEl=document.getElementById('captext'),tagEl=document.getElementById('captag'),chapsEl=document.getElementById('chapters'),hudEl=document.getElementById('hud');
+scenes.forEach((s,i)=>{const d=document.createElement('div');d.className='chap';d.textContent=s.tag;d.onclick=()=>goScene(i);chapsEl.appendChild(d);});
+function hudOn(){hudEl.style.display='block';}function hudSet(h){hudEl.innerHTML=h;}
+function prof(on){document.getElementById('profwrap').style.display=on?'block':'none';}
+function clk(min){const tot=140+min,h=(tot/60|0),m=(tot%60|0);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+function enterScene(i){cur=i;const s=scenes[i];
+  [...chapsEl.children].forEach((c,k)=>{c.classList.toggle('on',k===i);c.classList.toggle('done',k<i);});
+  capEl.classList.remove('on');tagEl.textContent=s.tag;tagEl.style.setProperty('--capc',`var(${s.c})`);capEl.style.setProperty('--capc',`var(${s.c})`);
+  setTimeout(()=>{capEl.innerHTML=s.cap;capEl.classList.add('on');},120);
+  const isFx=!!s.fx;document.getElementById('scrim').style.opacity=isFx?1:0;fx.style.opacity=isFx?1:0;
+  hudEl.style.display='none';if(!isFx){show(s.map||[]);prof(false);}else prof(false);
+  if(s.enter)s.enter();}
+function frameFor(e){let acc=0;for(let i=0;i<scenes.length;i++){if(e<acc+scenes[i].dur||i===scenes.length-1)return[i,(e-acc)/scenes[i].dur];acc+=scenes[i].dur;}return[scenes.length-1,1];}
+function render(){const[i,lp]=frameFor(elapsed);if(i!==cur)enterScene(i);const s=scenes[i];if(s.upd)s.upd(Math.min(1,lp));document.getElementById('seek').value=Math.round(elapsed/total*1000);}
+function loop(ts){requestAnimationFrame(loop);const dt=ts-lastTs||0;lastTs=ts;if(playing){elapsed+=dt;if(elapsed>=total){elapsed=total;playing=false;setPlay();}}render();}
+sizeFx();requestAnimationFrame(loop);
+const playB=document.getElementById('play');
+function setPlay(){playB.textContent=playing?'⏸':'▶';}
+playB.onclick=()=>{if(elapsed>=total)elapsed=0;playing=!playing;lastTs=performance.now();setPlay();};
+document.getElementById('seek').oninput=e=>{elapsed=e.target.value/1000*total;cur=-1;render();};
+function goScene(i){let acc=0;for(let k=0;k<i;k++)acc+=scenes[k].dur;elapsed=acc+1;cur=-1;render();}
+document.getElementById('prev').onclick=()=>{const[i]=frameFor(elapsed);goScene(Math.max(0,i-1));};
+document.getElementById('next').onclick=()=>{const[i]=frameFor(elapsed);goScene(Math.min(scenes.length-1,i+1));};
+new ResizeObserver(sizeFx).observe(fx);
+setTimeout(()=>{map.invalidateSize();render();loadRiver();},250);
+</script>
+</body>
+</html>
