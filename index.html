@@ -79,7 +79,7 @@ h1 span{color:var(--dim);font-weight:400;font-size:11.5px}
         </select>
       </div>
 
-      <button class="btn-calc" id="btnRun">오염원 역추적</button>
+      <button class="btn-calc" id="btnRun">방류 지점 역추적</button>
       <button class="btn-calc" id="btnReset" style="background:#253746; color:var(--mist); margin-top:-5px;">마커 전체 초기화</button>
     </div>
 
@@ -283,7 +283,7 @@ function estimateSource(path, obsConc, obsTime, stability) {
 /* ================= 실행 바인딩 ================= */
 document.getElementById('btnRun').onclick = async function() {
     const hud = document.getElementById('hud');
-    hud.innerHTML = "실시간 경로 수계 검색 채널 가동 중...";
+    hud.innerHTML = "경로 검색 중...";
 
     try {
         const startLL = startInput.value.split(',').map(Number);
