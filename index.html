@@ -160,15 +160,15 @@ endInput.addEventListener('input', updateScreenMarkers);
 
 updateScreenMarkers();
 
-/* ================= 1. OSM Overpass API 기반 구간 한정 지리 추출 알고리즘 (4중 페일오버 보완) ================= */
+/* ================= 1. OSM Overpass API 기반 구간 한정 지리 추출 알고리즘 (선분 매핑 및 역행 방지 보완) ================= */
 async function getRiverGeometry(startLL, endLL) {
-    const minLat = Math.min(startLL[0], endLL[0]) - 0.015;
-    const maxLat = Math.max(startLL[0], endLL[0]) + 0.015;
-    const minLng = Math.min(startLL[1], endLL[1]) - 0.015;
-    const maxLng = Math.max(startLL[1], endLL[1]) + 0.015;
+    const minLat = Math.min(startLL[0], endLL[0]) - 0.02;
+    const maxLat = Math.max(startLL[0], endLL[0]) + 0.02;
+    const minLng = Math.min(startLL[1], endLL[1]) - 0.02;
+    const maxLng = Math.max(startLL[1], endLL[1]) + 0.02;
 
     const bbox = `${minLat},${minLng},${maxLat},${maxLng}`;
-    const query = `[out:json][timeout:10];way["waterway"~"river|stream|canal"](${bbox});out geom;`;
+    const query = `[out:json][timeout:15];way["waterway"~"river|stream|canal|drain"](${bbox});out geom;`;
     
     const endpoints = [
         "https://overpass-api.de/api/interpreter",
@@ -178,8 +178,6 @@ async function getRiverGeometry(startLL, endLL) {
     ];
 
     let json = null;
-    let successEndpoint = null;
-
     for (const url of endpoints) {
         try {
             const controller = new AbortController();
@@ -192,7 +190,6 @@ async function getRiverGeometry(startLL, endLL) {
 
             if (response.ok) {
                 json = await response.json();
-                successEndpoint = url;
                 break; 
             }
         } catch (err) {
@@ -204,44 +201,78 @@ async function getRiverGeometry(startLL, endLL) {
         throw new Error("모든 오픈스트리트맵(OSM) 공공 서버가 응답하지 않거나 해당 반경 내에 하천 식별 데이터가 존재하지 않습니다.");
     }
     
-    let bestWayCoords = null;
-    let minD = Infinity;
-    let startIdx = -1, endIdx = -1;
+    // 점과 선분 사이의 최단 거리 및 투영점 계산 헬퍼 함수
+    function getClosestPointOnSegment(p, p1, p2) {
+        let x = p[0], y = p[1], x1 = p1[0], y1 = p1[1], x2 = p2[0], y2 = p2[1];
+        let dx = x2 - x1, dy = y2 - y1;
+        if (dx === 0 && dy === 0) return { pt: p1, t: 0 };
+        let t = ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy);
+        t = Math.max(0, Math.min(1, t));
+        return { pt: [x1 + t * dx, y1 + t * dy], t: t };
+    }
+
+    let bestSegmentPath = null;
+    let minTotalDist = Infinity;
 
     json.elements.forEach(element => {
         if (!element.geometry || element.geometry.length < 2) return;
         const coords = element.geometry.map(pt => [pt.lat, pt.lon]);
 
-        let localStartIdx = -1, localMinStart = Infinity;
-        let localEndIdx = -1, localMinEnd = Infinity;
+        let minStartD = Infinity, bestStartIdx = 0, bestStartPt = coords[0];
+        let minEndD = Infinity, bestEndIdx = 0, bestEndPt = coords[0];
 
-        for (let i = 0; i < coords.length; i++) {
-            const dStart = Math.hypot(coords[i][0] - startLL[0], coords[i][1] - startLL[1]);
-            if (dStart < localMinStart) { localMinStart = dStart; localStartIdx = i; }
-            const dEnd = Math.hypot(coords[i][0] - endLL[0], coords[i][1] - endLL[1]);
-            if (dEnd < localMinEnd) { localMinEnd = dEnd; localEndIdx = i; }
+        // 하천 선분 내부의 가장 가까운 투영 지점 스캐닝
+        for (let i = 0; i < coords.length - 1; i++) {
+            let resStart = getClosestPointOnSegment(startLL, coords[i], coords[i+1]);
+            let dStart = Math.hypot(resStart.pt[0] - startLL[0], resStart.pt[1] - startLL[1]);
+            if (dStart < minStartD) {
+                minStartD = dStart;
+                bestStartIdx = i;
+                bestStartPt = resStart.pt;
+            }
+
+            let resEnd = getClosestPointOnSegment(endLL, coords[i], coords[i+1]);
+            let dEnd = Math.hypot(resEnd.pt[0] - endLL[0], resEnd.pt[1] - endLL[1]);
+            if (dEnd < minEndD) {
+                minEndD = dEnd;
+                bestEndIdx = i;
+                bestEndPt = resEnd.pt;
+            }
         }
 
-        if (localMinStart + localMinEnd < minD) {
-            minD = localMinStart + localMinEnd;
-            bestWayCoords = coords;
-            startIdx = localStartIdx;
-            endIdx = localEndIdx;
+        // 두 타깃 지점과의 정밀 매핑 합산 평가
+        if (minStartD + minEndD < minTotalDist) {
+            minTotalDist = minStartD + minEndD;
+            
+            let tempPath = [];
+            // 인덱스 순서에 따른 지능형 흐름 제어 루프 (단순 역행 유턴 방지)
+            if (bestStartIdx <= bestEndIdx) {
+                tempPath.push(bestStartPt);
+                for (let k = bestStartIdx + 1; k <= bestEndIdx; k++) {
+                    tempPath.push(coords[k]);
+                }
+                tempPath.push(bestEndPt);
+            } else {
+                tempPath.push(bestStartPt);
+                for (let k = bestStartIdx; k > bestEndIdx; k--) {
+                    tempPath.push(coords[k]);
+                }
+                tempPath.push(bestEndPt);
+            }
+            bestSegmentPath = tempPath;
         }
     });
 
-    if (!bestWayCoords) return null;
-
-    let segmentPath = [];
-    if (startIdx <= endIdx) {
-        segmentPath = bestWayCoords.slice(startIdx, endIdx + 1);
-    } else {
-        segmentPath = bestWayCoords.slice(endIdx, startIdx + 1).reverse();
+    // 매핑 유효 범위를 크게 벗어나면 폴백으로 직선 연결 반환
+    if (!bestSegmentPath || minTotalDist > 0.05) {
+        return [startLL, endLL];
     }
 
-    segmentPath.unshift(startLL);
-    segmentPath.push(endLL);
-    return segmentPath;
+    // 최종 경로 스냅 피팅 보정
+    if(Math.hypot(bestSegmentPath[0][0]-startLL[0], bestSegmentPath[0][1]-startLL[1]) > 0.0001) bestSegmentPath.unshift(startLL);
+    if(Math.hypot(bestSegmentPath[bestSegmentPath.length-1][0]-endLL[0], bestSegmentPath[bestSegmentPath.length-1][1]-endLL[1]) > 0.0001) bestSegmentPath.push(endLL);
+
+    return bestSegmentPath;
 }
 
 /* ================= 2. 대기 확산 가우스 플룸 역추적 알고리즘 ================= */
@@ -324,7 +355,7 @@ document.getElementById('btnRun').onclick = async function() {
             이동 속도: <b>${report.flowVelocity}m/s</b><br>
             안정도: <b>${stability}등급</b><br>
             <hr style="border:0; border-top:1px solid var(--line); margin:6px 0;">
-            🚨 추정 초기 암모니아 방류량($Q$): <b style="color:var(--blood)">${report.estimatedQ} kg/s</b>
+            🚨 초기 화학 물질 방류량 추정치($Q$): <b style="color:var(--blood)">${report.estimatedQ} kg/s</b>
         `;
 
     } catch (e) {
