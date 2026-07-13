@@ -42,7 +42,7 @@ h1 span{color:var(--dim);font-weight:400;font-size:11.5px}
 <div id="app">
   <header>
     <div class="eyebrow">『도요새에 관한 명상』</div>
-    <h1>화학 물질 유출 사고 피해 추정 시스템 추정 시뮬레이터 <span>— 역추적 시스템</span></h1>
+    <h1>화학 물질 유출 사고 피해 추정 시스템</h1>
   </header>
   
   <div class="stage">
@@ -160,7 +160,7 @@ endInput.addEventListener('input', updateScreenMarkers);
 
 updateScreenMarkers();
 
-/* ================= 1. OSM Overpass API 기반 구간 한정 지리 추출 알고리즘 (선분 매핑 및 역행 방지 보완) ================= */
+/* ================= 1. OSM Overpass API 기반 네트워크 라우팅 알고리즘 (스냅 보정 및 완전 역류 제거) ================= */
 async function getRiverGeometry(startLL, endLL) {
     const minLat = Math.min(startLL[0], endLL[0]) - 0.02;
     const maxLat = Math.max(startLL[0], endLL[0]) + 0.02;
@@ -201,78 +201,152 @@ async function getRiverGeometry(startLL, endLL) {
         throw new Error("모든 오픈스트리트맵(OSM) 공공 서버가 응답하지 않거나 해당 반경 내에 하천 식별 데이터가 존재하지 않습니다.");
     }
     
-    // 점과 선분 사이의 최단 거리 및 투영점 계산 헬퍼 함수
-    function getClosestPointOnSegment(p, p1, p2) {
-        let x = p[0], y = p[1], x1 = p1[0], y1 = p1[1], x2 = p2[0], y2 = p2[1];
-        let dx = x2 - x1, dy = y2 - y1;
-        if (dx === 0 && dy === 0) return { pt: p1, t: 0 };
-        let t = ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy);
-        t = Math.max(0, Math.min(1, t));
-        return { pt: [x1 + t * dx, y1 + t * dy], t: t };
+    const graph = {};
+    const coordKey = (pt) => `${pt[0].toFixed(6)},${pt[1].toFixed(6)}`;
+    
+    function addEdge(p1, p2) {
+        const k1 = coordKey(p1), k2 = coordKey(p2);
+        const d = Math.hypot(p1[0]-p2[0], p1[1]-p2[1]);
+        if (!graph[k1]) graph[k1] = { pt: p1, edges: [] };
+        if (!graph[k2]) graph[k2] = { pt: p2, edges: [] };
+        graph[k1].edges.push({ to: k2, dist: d });
+        graph[k2].edges.push({ to: k1, dist: d });
     }
 
-    let bestSegmentPath = null;
-    let minTotalDist = Infinity;
-
+    // 기본 하천 세그먼트 생성
     json.elements.forEach(element => {
         if (!element.geometry || element.geometry.length < 2) return;
-        const coords = element.geometry.map(pt => [pt.lat, pt.lon]);
-
-        let minStartD = Infinity, bestStartIdx = 0, bestStartPt = coords[0];
-        let minEndD = Infinity, bestEndIdx = 0, bestEndPt = coords[0];
-
-        // 하천 선분 내부의 가장 가까운 투영 지점 스캐닝
-        for (let i = 0; i < coords.length - 1; i++) {
-            let resStart = getClosestPointOnSegment(startLL, coords[i], coords[i+1]);
-            let dStart = Math.hypot(resStart.pt[0] - startLL[0], resStart.pt[1] - startLL[1]);
-            if (dStart < minStartD) {
-                minStartD = dStart;
-                bestStartIdx = i;
-                bestStartPt = resStart.pt;
-            }
-
-            let resEnd = getClosestPointOnSegment(endLL, coords[i], coords[i+1]);
-            let dEnd = Math.hypot(resEnd.pt[0] - endLL[0], resEnd.pt[1] - endLL[1]);
-            if (dEnd < minEndD) {
-                minEndD = dEnd;
-                bestEndIdx = i;
-                bestEndPt = resEnd.pt;
-            }
-        }
-
-        // 두 타깃 지점과의 정밀 매핑 합산 평가
-        if (minStartD + minEndD < minTotalDist) {
-            minTotalDist = minStartD + minEndD;
-            
-            let tempPath = [];
-            // 인덱스 순서에 따른 지능형 흐름 제어 루프 (단순 역행 유턴 방지)
-            if (bestStartIdx <= bestEndIdx) {
-                tempPath.push(bestStartPt);
-                for (let k = bestStartIdx + 1; k <= bestEndIdx; k++) {
-                    tempPath.push(coords[k]);
-                }
-                tempPath.push(bestEndPt);
-            } else {
-                tempPath.push(bestStartPt);
-                for (let k = bestStartIdx; k > bestEndIdx; k--) {
-                    tempPath.push(coords[k]);
-                }
-                tempPath.push(bestEndPt);
-            }
-            bestSegmentPath = tempPath;
+        for (let i = 0; i < element.geometry.length - 1; i++) {
+            const p1 = [element.geometry[i].lat, element.geometry[i].lon];
+            const p2 = [element.geometry[i+1].lat, element.geometry[i+1].lon];
+            addEdge(p1, p2);
         }
     });
 
-    // 매핑 유효 범위를 크게 벗어나면 폴백으로 직선 연결 반환
-    if (!bestSegmentPath || minTotalDist > 0.05) {
+    // 점과 선분 사이의 최단 투영거리 계산 함수
+    function getClosestPointOnSegment(p, p1, p2) {
+        let x = p[0], y = p[1], x1 = p1[0], y1 = p1[1], x2 = p2[0], y2 = p2[1];
+        let dx = x2 - x1, dy = y2 - y1;
+        if (dx === 0 && dy === 0) return { pt: p1, ratio: 0 };
+        let t = ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy);
+        t = Math.max(0, Math.min(1, t));
+        return { pt: [x1 + t * dx, y1 + t * dy], ratio: t };
+    }
+
+    // 2. 가상 노드를 네트워크 그래프에 실시간으로 강제 삽입하는 동적 스냅 기법 도입
+    let minStartD = Infinity, startSnap = null;
+    let minEndD = Infinity, endSnap = null;
+
+    json.elements.forEach(element => {
+        if (!element.geometry || element.geometry.length < 2) return;
+        for (let i = 0; i < element.geometry.length - 1; i++) {
+            const p1 = [element.geometry[i].lat, element.geometry[i].lon];
+            const p2 = [element.geometry[i+1].lat, element.geometry[i+1].lon];
+            
+            const resStart = getClosestPointOnSegment(startLL, p1, p2);
+            const dStart = Math.hypot(resStart.pt[0]-startLL[0], resStart.pt[1]-startLL[1]);
+            if (dStart < minStartD) {
+                minStartD = dStart;
+                startSnap = { pt: resStart.pt, p1: p1, p2: p2 };
+            }
+
+            const resEnd = getClosestPointOnSegment(endLL, p1, p2);
+            const dEnd = Math.hypot(resEnd.pt[0]-endLL[0], resEnd.pt[1]-endLL[1]);
+            if (dEnd < minEndD) {
+                minEndD = dEnd;
+                endSnap = { pt: resEnd.pt, p1: p1, p2: p2 };
+            }
+        }
+    });
+
+    if (!startSnap || !endSnap) return [startLL, endLL];
+
+    // 생성된 실제 투영 좌표를 마커 인터페이스용 가상 노드로 이식
+    const startVirtualKey = coordKey(startSnap.pt);
+    const endVirtualKey = coordKey(endSnap.pt);
+
+    // 마커가 선분 중간에 걸친 경우, 해당 선분을 쪼개서 그래프에 동적 주입
+    function injectVirtualNode(snap, vKey) {
+        const k1 = coordKey(snap.p1), k2 = coordKey(snap.p2);
+        if (!graph[vKey]) graph[vKey] = { pt: snap.pt, edges: [] };
+        
+        const d1 = Math.hypot(snap.pt[0]-snap.p1[0], snap.pt[1]-snap.p1[1]);
+        const d2 = Math.hypot(snap.pt[0]-snap.p2[0], snap.pt[1]-snap.p2[1]);
+
+        graph[vKey].edges.push({ to: k1, dist: d1 });
+        graph[vKey].edges.push({ to: k2, dist: d2 });
+        if(graph[k1]) graph[k1].edges.push({ to: vKey, dist: d1 });
+        if(graph[k2]) graph[k2].edges.push({ to: vKey, dist: d2 });
+    }
+
+    injectVirtualNode(startSnap, startVirtualKey);
+    injectVirtualNode(endSnap, endVirtualKey);
+
+    const targetVector = [endLL[0] - startLL[0], endLL[1] - startLL[1]];
+
+    // 3. 다익스트라(Dijkstra) 역류 억제 탐색
+    const distances = {};
+    const previous = {};
+    const queue = new Set();
+
+    Object.keys(graph).forEach(key => {
+        distances[key] = Infinity;
+        queue.add(key);
+    });
+    distances[startVirtualKey] = 0;
+
+    while (queue.size > 0) {
+        let minNode = null;
+        queue.forEach(key => {
+            if (minNode === null || distances[key] < distances[minNode]) {
+                minNode = key;
+            }
+        });
+
+        if (distances[minNode] === Infinity || minNode === endVirtualKey) break;
+        queue.delete(minNode);
+
+        const currentPt = graph[minNode].pt;
+        const neighbors = graph[minNode].edges;
+
+        for (let neighbor of neighbors) {
+            if (!queue.has(neighbor.to)) continue;
+            
+            const nextPt = graph[neighbor.to].pt;
+            const moveVector = [nextPt[0] - currentPt[0], nextPt[1] - currentPt[1]];
+            const dotProduct = moveVector[0] * targetVector[0] + moveVector[1] * targetVector[1];
+            
+            let penalty = 1.0;
+            if (dotProduct < 0) {
+                penalty = 30.0; // 역류 구간 선택 시 극심한 비용을 매겨 우회 탐색을 완벽 차단
+            }
+
+            let alt = distances[minNode] + (neighbor.dist * penalty);
+            if (alt < distances[neighbor.to]) {
+                distances[neighbor.to] = alt;
+                previous[neighbor.to] = minNode;
+            }
+        }
+    }
+
+    // 4. 경로 복원
+    const path = [];
+    let current = endVirtualKey;
+    while (previous[current]) {
+        path.unshift(graph[current].pt);
+        current = previous[current];
+    }
+    if (graph[current]) path.unshift(graph[current].pt);
+
+    if (path.length < 2 || distances[endVirtualKey] === Infinity) {
         return [startLL, endLL];
     }
 
-    // 최종 경로 스냅 피팅 보정
-    if(Math.hypot(bestSegmentPath[0][0]-startLL[0], bestSegmentPath[0][1]-startLL[1]) > 0.0001) bestSegmentPath.unshift(startLL);
-    if(Math.hypot(bestSegmentPath[bestSegmentPath.length-1][0]-endLL[0], bestSegmentPath[bestSegmentPath.length-1][1]-endLL[1]) > 0.0001) bestSegmentPath.push(endLL);
+    // 보정: 맨 처음 가상 노드를 마커의 실제 클릭 위도 경도로 연결
+    path.unshift(startLL);
+    path.push(endLL);
 
-    return bestSegmentPath;
+    return path;
 }
 
 /* ================= 2. 대기 확산 가우스 플룸 역추적 알고리즘 ================= */
@@ -353,7 +427,7 @@ document.getElementById('btnRun').onclick = async function() {
             📊 <b>역추적 결과 리포트</b><br>
             지점 간 거리: <b>${report.totalDistance}km</b><br>
             이동 속도: <b>${report.flowVelocity}m/s</b><br>
-            안정도: <b>${stability}등급</b><br>
+            대기 안정도: <b>${stability}등급</b><br>
             <hr style="border:0; border-top:1px solid var(--line); margin:6px 0;">
             🚨 초기 화학 물질 방류량 추정치($Q$): <b style="color:var(--blood)">${report.estimatedQ} kg/s</b>
         `;
